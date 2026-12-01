@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Second Brain Lite</title>
+  <meta name="description" content="Ask your own notes and get answers with sources. A small RAG pipeline in Python: chunk, embed, search with FAISS, and answer strictly from what was retrieved.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" id="favicon">
+  <link rel="alternate icon" href="favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("sb-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", t);
+      } catch (e) { document.documentElement.setAttribute("data-theme", "light"); }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Mona+Sans:wght@400;500;600&family=Reddit+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="#top" aria-label="Second Brain Lite, back to top"><img src="favicon.svg" alt=""><span>Second Brain Lite</span></a>
+      <nav class="nav" aria-label="Sections">
+        <a href="#index">Index</a>
+        <a href="#ask">Ask</a>
+        <a href="#pipeline">Pipeline</a>
+        <a href="#run">Run it</a>
+        <a href="#notes-sec">Notes</a>
+      </nav>
+      <button class="icon-btn" id="theme-btn" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a9 9 0 1 0 11 11Z"/></svg>
+      </button>
+      <a class="icon-btn" href="https://github.com/SparshSunilNaik/Second-Brain-Lite-RAG" aria-label="Source on GitHub" title="Source on GitHub">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+      </a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <p class="kicker">Retrieval-augmented generation, for one person's notes</p>
+        <h1>Ask your notes.<br>Get answers <mark>with receipts.</mark></h1>
+        <p class="lede">Second Brain Lite reads your Markdown and text files, cuts them into labelled chunks, and finds the ones closest to your question. The model is told to answer from those chunks and nothing else, and every answer lists where it came from.</p>
+        <div class="actions"><a class="btn primary" href="#ask">Ask the sample notes</a><a class="btn" href="#run">Run it on yours</a></div>
+        <ul class="facts"><li>Python</li><li>FAISS</li><li>OpenAI embeddings</li><li>FastAPI</li><li>React</li></ul>
+      </div>
+
+      <figure class="desk" aria-label="Example: a question, the three note chunks it retrieves, and the cited answer">
+        <div class="q-line"><span class="q-mark">?</span><span id="hero-q" class="typed"></span><span class="caret" aria-hidden="true"></span></div>
+        <div class="drawer" id="hero-cards"></div>
+        <div class="hero-answer" id="hero-answer">
+          <p id="hero-answer-text"></p>
+          <ol class="cites" id="hero-cites"></ol>
+          <small>Answer text from the README's example. The cards and chunk numbers are the real chunks it draws on.</small>
+        </div>
+      </figure>
+    </section>
+
+    <section class="block wrap" id="index">
+      <div class="sec-head">
+        <span class="sec-num">1</span>
+        <div>
+          <h2>Index: notes become cards</h2>
+          <p>The repo ships four sample notes. Below is what <code>loader.py</code> and <code>chunker.py</code> make of them: Markdown is cut at every heading, plain text at paragraph breaks, aiming for 800 characters a chunk. These are the real chunks, produced by running the repository's own code.</p>
+        </div>
+      </div>
+      <div class="indexer">
+        <div class="files" id="files" role="tablist" aria-label="Sample notes"></div>
+        <div class="split">
+          <div class="paper"><div class="paper-head" id="paper-head"></div><pre class="source" id="source"></pre></div>
+          <div class="cards" id="cards"></div>
+        </div>
+        <div class="tally" id="tally"></div>
+      </div>
+    </section>
+
+    <section class="block wrap" id="ask">
+      <div class="sec-head">
+        <span class="sec-num">2</span>
+        <div>
+          <h2>Ask: find the closest cards</h2>
+          <p>Your question is embedded, the nearest chunks are found, anything too far away is dropped, and the rest are pasted into a strict prompt. Try the examples from the README, including one the notes cannot answer.</p>
+        </div>
+      </div>
+      <div class="asker">
+        <form class="ask-bar" id="ask-form">
+          <label class="sr" for="question">Question</label>
+          <input id="question" autocomplete="off" placeholder="Ask the sample notes something" value="What are my thoughts on machine learning?">
+          <button class="btn primary" type="submit">Search</button>
+        </form>
+        <div class="examples" id="examples"></div>
+        <div class="dials">
+          <div class="dial">
+            <label for="th">Similarity threshold <b id="th-val">0.30</b></label>
+            <input type="range" id="th" min="0" max="2.4" step="0.05" value="0.3">
+            <div class="dial-foot"><span>0 turns the filter off</span><button type="button" class="linkish" id="th-default">Repo default, 0.3</button><button type="button" class="linkish" id="th-loose">Try 1.7</button></div>
+          </div>
+          <div class="dial">
+            <label for="k">Top K <b id="k-val">5</b></label>
+            <input type="range" id="k" min="1" max="10" step="1" value="5">
+            <div class="dial-foot"><span>Chunks fetched before filtering</span></div>
+          </div>
+        </div>
+        <p class="standin"><b>About the numbers:</b> a static page cannot call OpenAI without your key, so this demo embeds text with a small word-frequency model (TF-IDF) instead of <code>text-embedding-3-small</code>. Both produce unit-length vectors, so FAISS's squared L2 distance behaves the same way: 0 is identical, 2 is unrelated. The exact values differ from the real model.</p>
+        <div class="results">
+          <div class="ranked">
+            <h3>Nearest chunks <span id="rank-sub"></span></h3>
+            <ol id="ranked"></ol>
+          </div>
+          <div class="outbox">
+            <div class="out-tabs" role="tablist" aria-label="Output">
+              <button type="button" role="tab" aria-selected="true" data-tab="cli">CLI output</button>
+              <button type="button" role="tab" aria-selected="false" data-tab="prompt">Prompt sent to gpt-4o-mini</button>
+            </div>
+            <pre class="out" id="out"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block wrap" id="pipeline">
+      <div class="sec-head">
+        <span class="sec-num">3</span>
+        <div>
+          <h2>The pipeline, file by file</h2>
+          <p>Seven steps between a folder of notes and a cited answer. Each one is a small module you can swap.</p>
+        </div>
+      </div>
+      <ol class="steps">
+        <li><span class="st-file">loader.py</span><h3>Load</h3><p>Walks <code>notes/</code> for <code>.md</code> and <code>.txt</code>, skips hidden files, reads UTF-8 with a Latin-1 fallback.</p></li>
+        <li><span class="st-file">chunker.py</span><h3>Chunk</h3><p>Headings for Markdown, paragraphs then sentences for text. 800 characters a chunk; each keeps its file, heading and index.</p></li>
+        <li><span class="st-file">embeddings.py</span><h3>Embed</h3><p><code>text-embedding-3-small</code>, 1536 numbers per chunk, batched. A SHA-256 of model and text keys the cache in <code>embeddings_cache.pkl</code>.</p></li>
+        <li><span class="st-file">vector_store.py</span><h3>Store</h3><p>FAISS <code>IndexFlatL2</code>, exact search. Vectors and metadata are saved to <code>.faiss_index/</code>.</p></li>
+        <li><span class="st-file">rag_pipeline.py</span><h3>Retrieve</h3><p>Embeds the question, takes the top 5, keeps those with distance under the threshold. None left means a fixed "couldn't find" reply.</p></li>
+        <li><span class="st-file">rag_pipeline.py</span><h3>Prompt</h3><p>Each chunk is labelled <code>[Source n: file - heading (chunk i)]</code>. The system prompt forbids outside knowledge.</p></li>
+        <li><span class="st-file">gpt-4o-mini</span><h3>Answer</h3><p>Temperature 0.3, up to 500 tokens. The answer comes back with the list of sources used.</p></li>
+      </ol>
+    </section>
+
+    <section class="block wrap" id="run">
+      <div class="sec-head">
+        <span class="sec-num">4</span>
+        <div>
+          <h2>Run it on your own notes</h2>
+          <p>Python 3.8 or newer and an OpenAI API key. Put your files in <code>notes/</code>, then pick a way in.</p>
+        </div>
+      </div>
+      <div class="run">
+        <div class="run-setup">
+          <h3>Set up once</h3>
+          <div class="cmd"><pre>pip install -r requirements.txt
+cp .env.example .env</pre><button class="copy" type="button">Copy</button></div>
+          <p>Then put your key in <code>.env</code> as <code>OPENAI_API_KEY</code>. <code>TOP_K</code>, <code>SIMILARITY_THRESHOLD</code> and both model names live there too.</p>
+        </div>
+        <div class="run-ways">
+          <div class="way" role="tablist" aria-label="Ways to run" id="ways">
+            <button type="button" role="tab" aria-selected="true" data-way="cli">Command line</button>
+            <button type="button" role="tab" aria-selected="false" data-way="api">API</button>
+            <button type="button" role="tab" aria-selected="false" data-way="web">Web UI</button>
+          </div>
+          <div class="way-body" id="way-body"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block wrap" id="notes-sec">
+      <div class="sec-head">
+        <span class="sec-num">5</span>
+        <div>
+          <h2>Margin notes</h2>
+          <p>Found while reading the code. The design is sound; these are the places it does not yet do what it says.</p>
+        </div>
+      </div>
+      <div class="margin">
+        <article class="mnote big">
+          <h3>The default threshold filters out nearly everything</h3>
+          <p>FAISS's <code>IndexFlatL2</code> returns squared distances. For OpenAI's unit-length embeddings those run from 0 to 4, and a cutoff of 0.3 only passes text with a cosine similarity above about 0.85. A question and a relevant paragraph usually land well below that, so most queries get "I couldn't find any relevant information". The tests call 0.5 "stricter", though for a distance it is looser, and a threshold of 0 switches the filter off entirely. Drag the slider in step 2 to see it.</p>
+          <p class="fix"><b>Fix:</b> use <code>IndexFlatIP</code> on normalised vectors and keep chunks with similarity <em>above</em> a cutoff, or raise the distance cutoff to around 1.0 to 1.2 and tune it on real queries.</p>
+        </article>
+        <article class="mnote">
+          <h3><code>python src/api.py</code> stops at once</h3>
+          <p>It calls <code>uvicorn.run(app, reload=True)</code>, and uvicorn refuses reload unless the app is passed as an import string. The README's other command, <code>uvicorn src.api:app</code>, fails because the modules import each other by bare name. From the repo root, <code>uvicorn api:app --app-dir src</code> works.</p>
+        </article>
+        <article class="mnote">
+          <h3>Overlap is promised, not done</h3>
+          <p><code>DocumentChunker</code> stores <code>chunk_overlap=100</code> and never reads it again. Chunks share no text, so a sentence cut at a boundary loses its neighbour.</p>
+        </article>
+        <article class="mnote">
+          <h3>Five cards are only a title</h3>
+          <p>Every heading starts a new chunk, so a title followed straight by a subheading becomes a chunk of its own: 5 of the 25 are under 40 characters, like <code>## Types of Machine Learning</code>. They take up top-K slots while carrying almost no content.</p>
+        </article>
+        <article class="mnote">
+          <h3>Your notes are on the network</h3>
+          <p>The API binds to <code>0.0.0.0</code> with CORS open to every origin, so other devices on the network, and any web page you visit, can query it. Binding to <code>127.0.0.1</code> and allowing only the front end's origin keeps it local.</p>
+        </article>
+        <article class="mnote">
+          <h3>The README has drifted</h3>
+          <p>The roadmap still lists a web UI as to-do, though the React app exists. The example output cites "My Thoughts (chunk 4)"; the chunker makes it chunk 6. And "no forced API keys" sits above code that needs <code>OPENAI_API_KEY</code> on every path.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span><a href="https://github.com/SparshSunilNaik/Second-Brain-Lite-RAG">Second-Brain-Lite-RAG</a> by Sparsh Sunil Naik.</span>
+      <span>The search demo runs in your browser with a stand-in embedding; no notes or questions leave the page.</span>
+    </div>
+  </footer>
+
+  <script src="js/notes.js"></script>
+  <script src="js/site.js"></script>
+</body>
+</html>
